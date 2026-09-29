@@ -25,7 +25,7 @@ TASKS: dict[str, TaskSpec] = {
         key="teeth",
         data_yaml=TRAINING_ROOT / "teeth" / "data.yaml",
         ios_bundle_name="TeethYOLO",
-        class_labels=("蛀牙", "牙菌斑", "食物残渣", "牙龈出血"),
+        class_labels=("蛀牙", "牙菌斑", "食物残渣", "牙龈出血", "牙结石"),
     ),
     "face": TaskSpec(
         key="face",

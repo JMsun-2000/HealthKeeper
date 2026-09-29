@@ -47,6 +47,7 @@ struct AnnotatedImageView: View {
         case "牙菌斑": .yellow
         case "食物残渣": .brown
         case "牙龈出血": .red
+        case "牙结石": .mint
         case "眼睛": .blue
         case "鼻子": .purple
         case "嘴唇": .pink

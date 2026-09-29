@@ -57,7 +57,7 @@ enum ScanKind: String, CaseIterable, Identifiable {
 
     var classLabels: [String] {
         switch self {
-        case .teeth: ["蛀牙", "牙菌斑", "食物残渣", "牙龈出血"]
+        case .teeth: ["蛀牙", "牙菌斑", "食物残渣", "牙龈出血", "牙结石"]
         case .face: ["眼睛", "鼻子", "嘴唇"]
         }
     }

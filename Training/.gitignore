@@ -6,8 +6,23 @@ __pycache__/
 runs/
 weights/
 exports/
+**/.ultralytics_dataset.yaml
 *.pt
-!yolov8n.pt
+*.part
+
+# Stray media under task root (use images/train|val only)
+teeth/*.jpg
+teeth/*.jpeg
+teeth/*.png
+teeth/*.webp
+teeth/*.bmp
+teeth/*.gif
+face/*.jpg
+face/*.jpeg
+face/*.png
+face/*.webp
+face/*.bmp
+face/*.gif
 
 # Dataset: keep folder layout (.gitkeep) only — no train/val images or labels
 teeth/images/**/*

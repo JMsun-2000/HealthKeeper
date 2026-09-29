@@ -1,6 +1,7 @@
 # Must match HealthKeeper/Models/Detection.swift (ScanKind.face.classLabels)
 # Class id = line order below (0-indexed).
 
+# path: set to face/ automatically at train time (see scripts/train.py)
 path: .
 train: images/train
 val: images/val

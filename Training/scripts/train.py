@@ -16,6 +16,18 @@ from ultralytics import YOLO
 from ios_model_map import IMG_SIZE, TASKS, TRAINING_ROOT
 
 
+def ultralytics_data_yaml(data_yaml: Path) -> str:
+    """Ultralytics treats path: . as CWD; pin dataset root to the task folder (teeth/ or face/)."""
+    import yaml
+
+    root = data_yaml.parent.resolve()
+    cfg = yaml.safe_load(data_yaml.read_text(encoding="utf-8"))
+    cfg["path"] = str(root)
+    out = root / ".ultralytics_dataset.yaml"
+    out.write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    return str(out)
+
+
 def resolve_device(requested: str) -> str:
     if requested != "auto":
         return requested
@@ -39,6 +51,11 @@ def main() -> int:
     parser.add_argument("--device", default="auto", help="auto | mps | cpu")
     parser.add_argument("--project", default=str(TRAINING_ROOT / "runs" / "detect"))
     parser.add_argument("--name", default=None, help="Run name (default: <task>_prototype)")
+    parser.add_argument(
+        "--no-plots",
+        action="store_true",
+        help="Skip chart PNGs (avoids matplotlib font download; weights unchanged)",
+    )
     args = parser.parse_args()
 
     spec = TASKS[args.task]
@@ -53,11 +70,12 @@ def main() -> int:
     print(f"Classes: {spec.class_labels}")
     print(f"iOS bundle target: {spec.ios_bundle_name}.mlpackage")
     print(f"Device: {device}")
-    print(f"Data: {spec.data_yaml}")
+    data = ultralytics_data_yaml(spec.data_yaml)
+    print(f"Data: {spec.data_yaml} (path → {spec.data_yaml.parent.resolve()})")
 
     model = YOLO(args.model)
     model.train(
-        data=str(spec.data_yaml),
+        data=data,
         epochs=args.epochs,
         imgsz=args.imgsz,
         batch=args.batch,
@@ -67,7 +85,7 @@ def main() -> int:
         exist_ok=True,
         patience=20,
         save=True,
-        plots=True,
+        plots=not args.no_plots,
     )
     return 0
 

@@ -58,7 +58,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
 
 
 def cmd_train(args: argparse.Namespace) -> int:
-    from train import resolve_device
+    from train import resolve_device, ultralytics_data_yaml
     from ultralytics import YOLO
 
     from ios_model_map import IMG_SIZE, TASKS
@@ -75,11 +75,12 @@ def cmd_train(args: argparse.Namespace) -> int:
     print(f"Classes: {spec.class_labels}")
     print(f"iOS bundle target: {spec.ios_bundle_name}.mlpackage")
     print(f"Device: {device}")
-    print(f"Data: {spec.data_yaml}")
+    data = ultralytics_data_yaml(spec.data_yaml)
+    print(f"Data: {spec.data_yaml} (path → {spec.data_yaml.parent.resolve()})")
 
     model = YOLO(args.model)
     model.train(
-        data=str(spec.data_yaml),
+        data=data,
         epochs=args.epochs,
         imgsz=args.imgsz,
         batch=args.batch,
@@ -89,7 +90,7 @@ def cmd_train(args: argparse.Namespace) -> int:
         exist_ok=True,
         patience=20,
         save=True,
-        plots=True,
+        plots=not args.no_plots,
     )
     return 0
 
@@ -107,6 +108,27 @@ def cmd_export(args: argparse.Namespace) -> int:
     except FileNotFoundError as exc:
         print(str(exc), file=sys.stderr)
         return 1
+
+
+def cmd_visualize_val(args: argparse.Namespace) -> int:
+    from visualize_val import OverlayMode, resolve_weights, run_interactive, save_to_dir
+
+    weights = resolve_weights(args.task, args.weights, args.run_name or f"{args.task}_smoke_test")
+    if getattr(args, "save_dir", None) is not None:
+        return save_to_dir(
+            args.task,
+            weights,
+            args.save_dir.resolve(),
+            gt_only=args.gt_only,
+            pred_only=getattr(args, "pred_only", False),
+        )
+    initial = OverlayMode.GT if args.gt_only else OverlayMode.PRED
+    return run_interactive(
+        args.task,
+        weights,
+        conf=getattr(args, "conf", 0.25),
+        initial_mode=initial,
+    )
 
 
 def cmd_label(args: argparse.Namespace) -> int:
@@ -173,6 +195,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_train.add_argument("--device", default="auto")
     p_train.add_argument("--project", default=str(ROOT / "runs" / "detect"))
     p_train.add_argument("--name", default=None)
+    p_train.add_argument(
+        "--no-plots",
+        action="store_true",
+        help="Skip training chart PNGs (no Arial/font download)",
+    )
     p_train.set_defaults(func=cmd_train)
 
     p_exp = sub.add_parser("export", help="Export Core ML and copy into iOS app")
@@ -181,6 +208,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp.add_argument("--run-name", default=None)
     p_exp.add_argument("--no-install", action="store_true")
     p_exp.set_defaults(func=cmd_export)
+
+    p_viz = sub.add_parser("visualize-val", help="Open val images with boxes (OpenCV, no new files)")
+    p_viz.add_argument("task", choices=sorted(TASKS.keys()))
+    p_viz.add_argument("--weights", type=Path, default=None)
+    p_viz.add_argument("--run-name", default=None, help="e.g. teeth_smoke_test")
+    p_viz.add_argument("--conf", type=float, default=0.25)
+    p_viz.add_argument("--gt-only", action="store_true", help="Start showing labels only (g/d/b to switch)")
+    p_viz.add_argument("--save-dir", type=Path, default=None, help="Optional export JPGs to this folder")
+    p_viz.add_argument("--pred-only", action="store_true", help="With --save-dir only")
+    p_viz.set_defaults(func=cmd_visualize_val)
 
     p_lbl = sub.add_parser("label", help="GUI: draw boxes → YOLO .txt (image unchanged)")
     p_lbl.add_argument("task", choices=sorted(TASKS.keys()))

@@ -161,7 +161,7 @@ class OpenCVLabeler:
             f"[{self.index + 1}/{len(self.image_paths)}] {path.name}  "
             f"class={self.selected_class} ({self.class_names[self.selected_class]})  "
             f"boxes={len(self.boxes)}",
-            "Drag=box  0-3=class  u=undo  s=save  Enter=save+next  n=skip  q=quit",
+            f"Drag=box  0-{len(self.class_names) - 1}=分类  u=撤销  s=存储  Enter=下一个  n=跳过  q=退出",
         ]
         for text in lines:
             cv2.putText(
@@ -245,7 +245,7 @@ class OpenCVLabeler:
                 if key in (ord("q"), 27):
                     cv2.destroyAllWindows()
                     return 0
-                if key in (ord("0"), ord("1"), ord("2"), ord("3")):
+                if ord("0") <= key <= ord("9"):
                     cid = key - ord("0")
                     if cid < len(self.class_names):
                         self.selected_class = cid

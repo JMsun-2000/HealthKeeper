@@ -118,6 +118,8 @@ actor YOLODetector {
             CGRect(x: 0.22, y: 0.38, width: 0.18, height: 0.14),
             CGRect(x: 0.48, y: 0.42, width: 0.16, height: 0.12),
             CGRect(x: 0.62, y: 0.55, width: 0.14, height: 0.10),
+            CGRect(x: 0.30, y: 0.52, width: 0.12, height: 0.08),
+            CGRect(x: 0.54, y: 0.36, width: 0.10, height: 0.09),
         ]
 
         return placements.prefix(labels.count).enumerated().map { index, rect in

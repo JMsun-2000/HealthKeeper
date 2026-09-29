@@ -1,10 +1,12 @@
 # HealthKeeper — YOLO training (maps 1:1 to iOS)
 
+**Quick command list:** see **[USAGE.md](USAGE.md)** (label · validate · train · visualize · export).
+
 This folder trains two separate YOLOv8 models that match the Swift app:
 
 | Task | Put data here | iOS bundle | Class ids (`Detection.swift`) |
 |------|----------------|------------|-------------------------------|
-| Teeth | `teeth/` | `TeethYOLO.mlpackage` | 0 蛀牙, 1 牙菌斑, 2 食物残渣, 3 牙龈出血 |
+| Teeth | `teeth/` | `TeethYOLO.mlpackage` | 0 蛀牙, 1 牙菌斑, 2 食物残渣, 3 牙龈出血, 4 牙结石 |
 | Face | `face/` | `FaceYOLO.mlpackage` | 0 眼睛, 1 鼻子, 2 嘴唇 |
 
 Inference settings in the app: **640×640**, **NMS in app** → export with **`nms=False`**.
