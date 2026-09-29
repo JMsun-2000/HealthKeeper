@@ -1,0 +1,2 @@
+# Training only (YOLOv8 via Ultralytics → PyTorch MPS/CPU). Pin avoids slow pip backtracking.
+ultralytics==8.4.165

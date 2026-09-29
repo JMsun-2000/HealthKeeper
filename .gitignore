@@ -1,0 +1,16 @@
+# Xcode / Swift
+build/
+DerivedData/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+
+# User-specific Xcode data
+**/xcuserdata/
+
+# macOS
+.DS_Store
+
+# Core ML models (train/export locally, then add to app target)
+*.mlpackage
+*.mlmodelc

@@ -9,13 +9,28 @@ import SwiftUI
 
 struct ContentView: View {
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        NavigationStack {
+            List(ScanKind.allCases) { kind in
+                NavigationLink(value: kind) {
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(kind.title)
+                                .font(.headline)
+                            Text(kind.subtitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: kind.systemImage)
+                            .foregroundStyle(.tint)
+                    }
+                }
+            }
+            .navigationTitle("卫生小管家")
+            .navigationDestination(for: ScanKind.self) { kind in
+                ScanView(kind: kind)
+            }
         }
-        .padding()
     }
 }
 

@@ -1,0 +1,36 @@
+"""Single source of truth aligned with HealthKeeper iOS app."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+TRAINING_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = TRAINING_ROOT.parent
+IOS_APP_DIR = REPO_ROOT / "HealthKeeper"
+
+IMG_SIZE = 640
+
+
+@dataclass(frozen=True)
+class TaskSpec:
+    key: str
+    data_yaml: Path
+    ios_bundle_name: str  # TeethYOLO / FaceYOLO (no extension)
+    class_labels: tuple[str, ...]
+
+
+TASKS: dict[str, TaskSpec] = {
+    "teeth": TaskSpec(
+        key="teeth",
+        data_yaml=TRAINING_ROOT / "teeth" / "data.yaml",
+        ios_bundle_name="TeethYOLO",
+        class_labels=("蛀牙", "牙菌斑", "食物残渣", "牙龈出血"),
+    ),
+    "face": TaskSpec(
+        key="face",
+        data_yaml=TRAINING_ROOT / "face" / "data.yaml",
+        ios_bundle_name="FaceYOLO",
+        class_labels=("眼睛", "鼻子", "嘴唇"),
+    ),
+}

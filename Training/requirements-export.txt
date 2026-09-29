@@ -1,0 +1,2 @@
+# iOS Core ML export only (`python main.py export …`). Skip until you export .mlpackage.
+coremltools>=7.0

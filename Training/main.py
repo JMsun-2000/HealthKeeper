@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""
+HealthKeeper YOLO training entry point — run from Cursor (▶) or the terminal.
+
+Terminal:
+  python main.py setup
+  python main.py validate all
+  python main.py train teeth --epochs 80 --batch 16
+  python main.py export teeth
+  python main.py prototype teeth
+  python main.py label teeth
+
+IDE (no arguments): edit IDE_* below and press Run.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+# --- Edit these when using Run ▶ without CLI args ---
+IDE_COMMAND = "validate"  # setup | validate | train | export | prototype
+IDE_TASK = "teeth"  # teeth | face
+IDE_EPOCHS = 80
+IDE_BATCH = 16
+IDE_DEVICE = "auto"
+IDE_SETUP_TRUSTED_HOST = False  # True if pip fails with SSL on corporate network
+# ---------------------------------------------------
+
+
+def cmd_setup(args: argparse.Namespace) -> int:
+    from setup_env import ensure_venv
+
+    return ensure_venv(
+        python=args.python,
+        recreate=args.recreate,
+        trusted_host=args.trusted_host,
+        upgrade_pip=not args.no_upgrade_pip,
+        train_only=not getattr(args, "with_export", False),
+    )
+
+
+def cmd_validate(args: argparse.Namespace) -> int:
+    from ios_model_map import TASKS
+    from validate_dataset import validate_task
+
+    keys = list(TASKS.keys()) if args.task == "all" else [args.task]
+    code = 0
+    for key in keys:
+        code = max(code, validate_task(key))
+    return code
+
+
+def cmd_train(args: argparse.Namespace) -> int:
+    from train import resolve_device
+    from ultralytics import YOLO
+
+    from ios_model_map import IMG_SIZE, TASKS
+
+    spec = TASKS[args.task]
+    if not spec.data_yaml.is_file():
+        print(f"Missing {spec.data_yaml}", file=sys.stderr)
+        return 1
+
+    device = resolve_device(args.device)
+    run_name = args.name or f"{args.task}_prototype"
+
+    print(f"Task: {args.task}")
+    print(f"Classes: {spec.class_labels}")
+    print(f"iOS bundle target: {spec.ios_bundle_name}.mlpackage")
+    print(f"Device: {device}")
+    print(f"Data: {spec.data_yaml}")
+
+    model = YOLO(args.model)
+    model.train(
+        data=str(spec.data_yaml),
+        epochs=args.epochs,
+        imgsz=args.imgsz,
+        batch=args.batch,
+        device=device,
+        project=args.project,
+        name=run_name,
+        exist_ok=True,
+        patience=20,
+        save=True,
+        plots=True,
+    )
+    return 0
+
+
+def cmd_export(args: argparse.Namespace) -> int:
+    from export_ios import export_and_install
+
+    try:
+        return export_and_install(
+            args.task,
+            args.weights,
+            args.run_name,
+            install=not args.no_install,
+        )
+    except FileNotFoundError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+
+def cmd_label(args: argparse.Namespace) -> int:
+    from label_gui import run_app
+
+    splits = ["train", "val"] if args.split == "both" else [args.split]
+    return run_app(
+        args.task,
+        splits=splits,
+        unlabeled_only=not args.all,
+        image=args.image,
+    )
+
+
+def cmd_prototype(args: argparse.Namespace) -> int:
+    code = cmd_validate(argparse.Namespace(task=args.task))
+    if code != 0:
+        return code
+    code = cmd_train(
+        argparse.Namespace(
+            task=args.task,
+            model=args.model,
+            epochs=args.epochs,
+            batch=args.batch,
+            imgsz=args.imgsz,
+            device=args.device,
+            project=str(ROOT / "runs" / "detect"),
+            name=None,
+        )
+    )
+    if code != 0:
+        return code
+    return cmd_export(argparse.Namespace(task=args.task, weights=None, run_name=None, no_install=False))
+
+
+def build_parser() -> argparse.ArgumentParser:
+    from ios_model_map import IMG_SIZE, TASKS
+
+    parser = argparse.ArgumentParser(description="HealthKeeper YOLO training")
+    sub = parser.add_subparsers(dest="command", required=False)
+
+    p_setup = sub.add_parser("setup", help="Create .venv and pip install requirements")
+    p_setup.add_argument("--python", default=None)
+    p_setup.add_argument("--recreate", action="store_true")
+    p_setup.add_argument("--trusted-host", action="store_true")
+    p_setup.add_argument("--no-upgrade-pip", action="store_true")
+    p_setup.add_argument(
+        "--with-export",
+        action="store_true",
+        help="Also install coremltools (for export to iOS)",
+    )
+    p_setup.set_defaults(func=cmd_setup)
+
+    p_val = sub.add_parser("validate", help="Check dataset folders")
+    p_val.add_argument("task", nargs="?", choices=[*TASKS.keys(), "all"], default="all")
+    p_val.set_defaults(func=cmd_validate)
+
+    p_train = sub.add_parser("train", help="Train YOLOv8")
+    p_train.add_argument("task", choices=sorted(TASKS.keys()))
+    p_train.add_argument("--model", default="yolov8n.pt")
+    p_train.add_argument("--epochs", type=int, default=80)
+    p_train.add_argument("--batch", type=int, default=16)
+    p_train.add_argument("--imgsz", type=int, default=IMG_SIZE)
+    p_train.add_argument("--device", default="auto")
+    p_train.add_argument("--project", default=str(ROOT / "runs" / "detect"))
+    p_train.add_argument("--name", default=None)
+    p_train.set_defaults(func=cmd_train)
+
+    p_exp = sub.add_parser("export", help="Export Core ML and copy into iOS app")
+    p_exp.add_argument("task", choices=sorted(TASKS.keys()))
+    p_exp.add_argument("--weights", type=Path, default=None)
+    p_exp.add_argument("--run-name", default=None)
+    p_exp.add_argument("--no-install", action="store_true")
+    p_exp.set_defaults(func=cmd_export)
+
+    p_lbl = sub.add_parser("label", help="GUI: draw boxes → YOLO .txt (image unchanged)")
+    p_lbl.add_argument("task", choices=sorted(TASKS.keys()))
+    p_lbl.add_argument("--split", choices=("train", "val", "both"), default="both")
+    p_lbl.add_argument("--all", action="store_true", help="Include images that already have labels")
+    p_lbl.add_argument("--image", type=Path, default=None)
+    p_lbl.set_defaults(func=cmd_label)
+
+    p_proto = sub.add_parser("prototype", help="validate → train → export")
+    p_proto.add_argument("task", choices=sorted(TASKS.keys()))
+    p_proto.add_argument("--model", default="yolov8n.pt")
+    p_proto.add_argument("--epochs", type=int, default=80)
+    p_proto.add_argument("--batch", type=int, default=16)
+    p_proto.add_argument("--imgsz", type=int, default=IMG_SIZE)
+    p_proto.add_argument("--device", default="auto")
+    p_proto.set_defaults(func=cmd_prototype)
+
+    return parser
+
+
+def run_ide_defaults() -> int:
+    print(f"IDE run: {IDE_COMMAND} (task={IDE_TASK})")
+    if IDE_COMMAND == "setup":
+        return cmd_setup(
+            argparse.Namespace(
+                python=None,
+                recreate=False,
+                trusted_host=IDE_SETUP_TRUSTED_HOST,
+                no_upgrade_pip=False,
+            )
+        )
+    if IDE_COMMAND == "validate":
+        task = IDE_TASK if IDE_TASK in ("teeth", "face", "all") else "all"
+        return cmd_validate(argparse.Namespace(task=task))
+    if IDE_COMMAND == "train":
+        return cmd_train(
+            argparse.Namespace(
+                task=IDE_TASK,
+                model="yolov8n.pt",
+                epochs=IDE_EPOCHS,
+                batch=IDE_BATCH,
+                imgsz=640,
+                device=IDE_DEVICE,
+                project=str(ROOT / "runs" / "detect"),
+                name=None,
+            )
+        )
+    if IDE_COMMAND == "export":
+        return cmd_export(
+            argparse.Namespace(task=IDE_TASK, weights=None, run_name=None, no_install=False)
+        )
+    if IDE_COMMAND == "prototype":
+        return cmd_prototype(
+            argparse.Namespace(
+                task=IDE_TASK,
+                model="yolov8n.pt",
+                epochs=IDE_EPOCHS,
+                batch=IDE_BATCH,
+                imgsz=640,
+                device=IDE_DEVICE,
+            )
+        )
+    print(f"Unknown IDE_COMMAND: {IDE_COMMAND}", file=sys.stderr)
+    return 2
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = argv if argv is not None else sys.argv[1:]
+    if not argv:
+        return run_ide_defaults()
+
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not getattr(args, "func", None):
+        parser.print_help()
+        return 2
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

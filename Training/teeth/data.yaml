@@ -1,0 +1,13 @@
+# Must match HealthKeeper/Models/Detection.swift (ScanKind.teeth.classLabels)
+# Class id = line order below (0-indexed).
+
+path: .
+train: images/train
+val: images/val
+
+nc: 4
+names:
+  0: 蛀牙
+  1: 牙菌斑
+  2: 食物残渣
+  3: 牙龈出血

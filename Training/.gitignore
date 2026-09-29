@@ -1,0 +1,24 @@
+.venv/
+.venv/pip-ca-bundle.pem
+__pycache__/
+*.py[cod]
+.DS_Store
+runs/
+weights/
+exports/
+*.pt
+!yolov8n.pt
+
+# Dataset: keep folder layout (.gitkeep) only — no train/val images or labels
+teeth/images/**/*
+!teeth/images/**/
+!teeth/images/**/.gitkeep
+teeth/labels/**/*
+!teeth/labels/**/
+!teeth/labels/**/.gitkeep
+face/images/**/*
+!face/images/**/
+!face/images/**/.gitkeep
+face/labels/**/*
+!face/labels/**/
+!face/labels/**/.gitkeep
