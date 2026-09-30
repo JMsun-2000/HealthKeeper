@@ -12,36 +12,35 @@ struct HygieneTipsGallery: View {
         GridItem(.flexible(), spacing: 12),
     ]
 
-    private var imageURLs: [URL] {
-        DemoHygieneTipsCatalog.imageURLsInDisplayOrder()
+    private var demoIndices: [Int] {
+        Array(1...DemoHygieneTipsCatalog.expectedCount)
     }
 
     var body: some View {
-        Group {
-            if imageURLs.isEmpty {
-                ContentUnavailableView(
-                    "暂无图片",
-                    systemImage: "photo.on.rectangle.angled",
-                    description: Text("请将演示图片放在 DemoHygieneTips 文件夹。")
-                )
-                .frame(minHeight: 160)
-            } else {
-                LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(imageURLs, id: \.path) { url in
-                        HygieneTipThumbnail(fileURL: url)
-                    }
+        if DemoHygieneTipsCatalog.demoIndicesInDisplayOrder().isEmpty {
+            ContentUnavailableView(
+                "暂无图片",
+                systemImage: "photo.on.rectangle.angled",
+                description: Text("请将演示图片放在 DemoHygieneTips 文件夹。")
+            )
+            .frame(minHeight: 160)
+        } else {
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(demoIndices, id: \.self) { index in
+                    HygieneTipThumbnail(demoIndex: index)
                 }
             }
+            .padding(.bottom, 16)
         }
     }
 }
 
 struct HygieneTipThumbnail: View {
-    let fileURL: URL
+    let demoIndex: Int
 
     var body: some View {
         Group {
-            if let uiImage = BundleImageLoader.uiImage(at: fileURL) {
+            if let uiImage = DemoHygieneTipsCatalog.uiImage(forDemoIndex: demoIndex) {
                 Image(uiImage: uiImage)
                     .resizable()
                     .scaledToFill()
@@ -51,7 +50,7 @@ struct HygieneTipThumbnail: View {
                     VStack(spacing: 4) {
                         Image(systemName: "photo")
                             .font(.title)
-                        Text(fileURL.lastPathComponent)
+                        Text(DemoHygieneTipsCatalog.assetName(forDemoIndex: demoIndex))
                             .font(.caption2)
                             .lineLimit(1)
                     }
@@ -73,12 +72,36 @@ enum BundleImageLoader {
         if let image = UIImage(contentsOfFile: url.path) {
             return image
         }
+        if let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
+            return image
+        }
+        if let bundleURL = bundledResourceURL(matching: url.lastPathComponent) {
+            if let image = UIImage(contentsOfFile: bundleURL.path) {
+                return image
+            }
+            if let data = try? Data(contentsOf: bundleURL), let image = UIImage(data: data) {
+                return image
+            }
+        }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil)
         else {
             return nil
         }
         return UIImage(cgImage: cgImage)
+    }
+
+    private static func bundledResourceURL(matching fileName: String) -> URL? {
+        let base = (fileName as NSString).deletingPathExtension
+        let ext = (fileName as NSString).pathExtension
+        if let url = Bundle.main.url(forResource: base, withExtension: ext) {
+            return url
+        }
+        return Bundle.main.url(
+            forResource: base,
+            withExtension: ext,
+            subdirectory: DemoHygieneTipsCatalog.bundleSubdirectory
+        )
     }
 }
 
