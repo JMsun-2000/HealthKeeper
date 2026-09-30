@@ -6,6 +6,19 @@
 import CoreGraphics
 import Foundation
 
+/// Parsed model output before min-conf / NMS (used for on-device tuning).
+struct ParsedDetectionCandidate: Sendable {
+    let classIndex: Int
+    let confidence: Float
+    let boundingBox: CGRect
+}
+
+struct DetectionRunResult: Sendable {
+    let objects: [DetectedObject]
+    let usedDemoData: Bool
+    let parsedCandidates: [ParsedDetectionCandidate]
+}
+
 struct DetectedObject: Identifiable, Sendable {
     let id: UUID
     let label: String

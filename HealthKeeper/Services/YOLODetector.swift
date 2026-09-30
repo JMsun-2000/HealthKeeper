@@ -85,14 +85,18 @@ actor YOLODetector {
         cgImage: CGImage,
         orientation: CGImagePropertyOrientation,
         imageSize: CGSize
-    ) async throws -> (objects: [DetectedObject], usedDemoData: Bool) {
+    ) async throws -> DetectionRunResult {
         if visionModel == nil {
             visionModel = try loadVisionModel()
         }
 
         guard let visionModel else {
             if configuration.allowDemoFallback {
-                return (demoDetections(for: imageSize), true)
+                return DetectionRunResult(
+                    objects: demoDetections(for: imageSize),
+                    usedDemoData: true,
+                    parsedCandidates: []
+                )
             }
             throw YOLODetectorError.modelNotFound(configuration.modelResourceName)
         }
@@ -105,7 +109,11 @@ actor YOLODetector {
 
         guard let multiArray = Self.multiArrayOutput(from: request) else {
             if configuration.allowDemoFallback {
-                return (demoDetections(for: imageSize), true)
+                return DetectionRunResult(
+                    objects: demoDetections(for: imageSize),
+                    usedDemoData: true,
+                    parsedCandidates: []
+                )
             }
             throw YOLODetectorError.inferenceFailed("模型输出格式不符合 YOLOv8 预期。")
         }
@@ -116,18 +124,21 @@ actor YOLODetector {
             modelInputSize: configuration.inputSize,
             minConfidence: configuration.inferConfidenceFloor
         )
-        let filtered = postProcessDetections(raw)
-
-        let objects = filtered.compactMap { detection -> DetectedObject? in
-            let box = detection.boundingBox
-            guard box.width > 0, box.height > 0 else { return nil }
-            return DetectedObject(
-                label: configuration.classLabels[detection.classIndex],
-                confidence: detection.confidence,
-                boundingBox: box
+        let parsedCandidates = raw.map {
+            ParsedDetectionCandidate(
+                classIndex: $0.classIndex,
+                confidence: $0.confidence,
+                boundingBox: $0.boundingBox
             )
         }
-        return (objects, false)
+        let objects = YOLOPostProcessor.makeObjects(
+            from: parsedCandidates,
+            classLabels: configuration.classLabels,
+            minConfidence: configuration.confidenceThreshold,
+            maxDetections: configuration.maxDetections,
+            sameClassNmsIoU: configuration.sameClassNmsIoU
+        )
+        return DetectionRunResult(objects: objects, usedDemoData: false, parsedCandidates: parsedCandidates)
     }
 
     private static func multiArrayOutput(from request: VNCoreMLRequest) -> MLMultiArray? {
@@ -268,20 +279,39 @@ private enum YOLORawOutputParser {
     }
 }
 
-private extension YOLODetector {
-    func postProcessDetections(_ detections: [RawDetection]) -> [RawDetection] {
-        var candidates = detections.filter { $0.confidence >= configuration.confidenceThreshold }
+enum YOLOPostProcessor {
+    static func makeObjects(
+        from candidates: [ParsedDetectionCandidate],
+        classLabels: [String],
+        minConfidence: Float,
+        maxDetections: Int,
+        sameClassNmsIoU: Float?
+    ) -> [DetectedObject] {
+        let raw = candidates.map {
+            RawDetection(classIndex: $0.classIndex, confidence: $0.confidence, boundingBox: $0.boundingBox)
+        }
+        var filtered = raw.filter { $0.confidence >= minConfidence }
 
-        if let iouThreshold = configuration.sameClassNmsIoU, iouThreshold > 0 {
-            candidates = sameClassNMSLargerWins(candidates, iouThreshold: iouThreshold)
+        if let iouThreshold = sameClassNmsIoU, iouThreshold > 0 {
+            filtered = sameClassNMSLargerWins(filtered, iouThreshold: iouThreshold)
         }
 
-        candidates.sort { $0.confidence > $1.confidence }
+        filtered.sort { $0.confidence > $1.confidence }
 
-        if configuration.maxDetections > 0, candidates.count > configuration.maxDetections {
-            candidates = Array(candidates.prefix(configuration.maxDetections))
+        if maxDetections > 0, filtered.count > maxDetections {
+            filtered = Array(filtered.prefix(maxDetections))
         }
-        return candidates
+
+        return filtered.compactMap { detection -> DetectedObject? in
+            let box = detection.boundingBox
+            guard box.width > 0, box.height > 0 else { return nil }
+            guard detection.classIndex >= 0, detection.classIndex < classLabels.count else { return nil }
+            return DetectedObject(
+                label: classLabels[detection.classIndex],
+                confidence: detection.confidence,
+                boundingBox: box
+            )
+        }
     }
 }
 

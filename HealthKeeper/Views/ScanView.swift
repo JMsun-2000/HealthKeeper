@@ -16,14 +16,25 @@ final class ScanViewModel {
     var showCamera = false
     var errorMessage: String?
     var usedDemoData = false
+    var showTuningPopover = false
+
+    var minConfidence: Float = YOLOPostProcessingDefaults.minConfidence
+    var maxDetections: Int = YOLOPostProcessingDefaults.maxDetections
+
+    private(set) var parsedCandidates: [ParsedDetectionCandidate] = []
+
+    var canTuneDetections: Bool {
+        !usedDemoData && !parsedCandidates.isEmpty
+    }
 
     private var detector: YOLODetector {
-        YOLODetector(
-            configuration: YOLOPostProcessingDefaults.configuration(
-                modelResourceName: kind.modelResourceName,
-                classLabels: kind.classLabels
-            )
+        var configuration = YOLOPostProcessingDefaults.configuration(
+            modelResourceName: kind.modelResourceName,
+            classLabels: kind.classLabels
         )
+        configuration.confidenceThreshold = minConfidence
+        configuration.maxDetections = maxDetections
+        return YOLODetector(configuration: configuration)
     }
 
     init(kind: ScanKind) {
@@ -35,6 +46,21 @@ final class ScanViewModel {
         detections = []
         errorMessage = nil
         usedDemoData = false
+        parsedCandidates = []
+        showTuningPopover = false
+        minConfidence = YOLOPostProcessingDefaults.minConfidence
+        maxDetections = YOLOPostProcessingDefaults.maxDetections
+    }
+
+    func applyTuning() {
+        guard !parsedCandidates.isEmpty else { return }
+        detections = YOLOPostProcessor.makeObjects(
+            from: parsedCandidates,
+            classLabels: kind.classLabels,
+            minConfidence: minConfidence,
+            maxDetections: maxDetections,
+            sameClassNmsIoU: YOLOPostProcessingDefaults.sameClassNmsIoU
+        )
     }
 
     func analyze(image: UIImage) async {
@@ -53,11 +79,13 @@ final class ScanViewModel {
                 orientation: payload.orientation,
                 imageSize: payload.size
             )
+            parsedCandidates = result.parsedCandidates
             detections = result.objects
             usedDemoData = result.usedDemoData
         } catch {
             errorMessage = error.localizedDescription
             detections = []
+            parsedCandidates = []
         }
     }
 }
@@ -81,6 +109,11 @@ struct ScanView: View {
                     AnnotatedImageView(image: image, detections: viewModel.detections)
                         .frame(minHeight: 320)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .overlay(alignment: .topTrailing) {
+                            if viewModel.canTuneDetections, !viewModel.isAnalyzing {
+                                tuningWrenchButton
+                            }
+                        }
                         .overlay {
                             if viewModel.isAnalyzing {
                                 ProgressView("正在分析…")
@@ -128,6 +161,25 @@ struct ScanView: View {
             )
             .ignoresSafeArea()
         }
+    }
+
+    private var tuningWrenchButton: some View {
+        Button {
+            viewModel.showTuningPopover = true
+        } label: {
+            Image(systemName: "wrench")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.primary)
+                .padding(8)
+                .background(.ultraThinMaterial, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .padding(10)
+        .popover(isPresented: $viewModel.showTuningPopover, arrowEdge: .top) {
+            DetectionTuningPopover(viewModel: viewModel)
+                .presentationCompactAdaptation(.popover)
+        }
+        .accessibilityLabel("调整检测参数")
     }
 
     private var instructionCard: some View {

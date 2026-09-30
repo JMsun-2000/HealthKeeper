@@ -26,7 +26,7 @@ struct ContentView: View {
                     }
                 }
             }
-            .navigationTitle("卫生小管家")
+            .navigationTitle("健康小管家")
             .navigationDestination(for: ScanKind.self) { kind in
                 ScanView(kind: kind)
             }
