@@ -13,32 +13,45 @@ struct AnnotatedImageView: View {
         GeometryReader { geometry in
             let fitted = aspectFitRect(imageSize: image.size, in: geometry.size)
 
-            ZStack(alignment: .topLeading) {
+            ZStack {
+                Color.clear
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFit()
                     .frame(width: geometry.size.width, height: geometry.size.height)
-
-                ForEach(detections) { detection in
-                    let rect = mapNormalized(detection.boundingBox, to: fitted)
-                    ZStack(alignment: .topLeading) {
-                        Rectangle()
-                            .stroke(color(for: detection.label), lineWidth: 3)
-                            .frame(width: rect.width, height: rect.height)
-                            .offset(x: rect.minX, y: rect.minY)
-
-                        Text("\(detection.label) \(Int(detection.confidence * 100))%")
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(color(for: detection.label).opacity(0.85))
-                            .foregroundStyle(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                            .offset(x: rect.minX, y: max(rect.minY - 22, fitted.minY))
+                    .overlay(alignment: .topLeading) {
+                        ForEach(detections) { detection in
+                            let rect = mapNormalized(detection.boundingBox, to: fitted)
+                            if rect.width > 1, rect.height > 1 {
+                                boxOverlay(for: detection, rect: rect, fitted: fitted)
+                            }
+                        }
                     }
-                }
             }
         }
+    }
+
+    @ViewBuilder
+    private func boxOverlay(for detection: DetectedObject, rect: CGRect, fitted: CGRect) -> some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle()
+                .stroke(color(for: detection.label), lineWidth: 3)
+                .frame(width: rect.width, height: rect.height)
+                .position(x: rect.midX, y: rect.midY)
+
+            Text("\(detection.label) \(Int(detection.confidence * 100))%")
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(color(for: detection.label).opacity(0.85))
+                .foregroundStyle(.white)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .position(
+                    x: rect.midX,
+                    y: max(rect.minY - 12, fitted.minY + 12)
+                )
+        }
+        .frame(width: fitted.width, height: fitted.height, alignment: .topLeading)
     }
 
     private func color(for label: String) -> Color {

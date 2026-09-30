@@ -33,7 +33,7 @@ enum YOLODetectorError: LocalizedError {
 /// Keeps in sync with Training/scripts/ios_model_map.py (INFER_CONF, MIN_CONF, …).
 enum YOLOPostProcessingDefaults {
     static let inferConfidenceFloor: Float = 0.001
-    static let minConfidence: Float = 0
+    static let minConfidence: Float = 0.3
     static let sameClassNmsIoU: Float = 0.7
     static let maxDetections: Int = 5
 
@@ -41,10 +41,19 @@ enum YOLOPostProcessingDefaults {
         modelResourceName: String,
         classLabels: [String]
     ) -> YOLODetectorConfiguration {
-        YOLODetectorConfiguration(
+        var configuration = YOLODetectorConfiguration(
             modelResourceName: modelResourceName,
             classLabels: classLabels
         )
+        if bundledModelURL(named: modelResourceName) != nil {
+            configuration.allowDemoFallback = false
+        }
+        return configuration
+    }
+
+    static func bundledModelURL(named name: String) -> URL? {
+        Bundle.main.url(forResource: name, withExtension: "mlmodelc")
+            ?? Bundle.main.url(forResource: name, withExtension: "mlpackage")
     }
 }
 
@@ -94,9 +103,7 @@ actor YOLODetector {
         let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation)
         try handler.perform([request])
 
-        guard let observation = request.results?.first as? VNCoreMLFeatureValueObservation,
-              let multiArray = observation.featureValue.multiArrayValue
-        else {
+        guard let multiArray = Self.multiArrayOutput(from: request) else {
             if configuration.allowDemoFallback {
                 return (demoDetections(for: imageSize), true)
             }
@@ -106,25 +113,37 @@ actor YOLODetector {
         let raw = YOLORawOutputParser.parse(
             multiArray: multiArray,
             classCount: configuration.classLabels.count,
+            modelInputSize: configuration.inputSize,
             minConfidence: configuration.inferConfidenceFloor
         )
         let filtered = postProcessDetections(raw)
 
-        let objects = filtered.map { detection in
-            DetectedObject(
+        let objects = filtered.compactMap { detection -> DetectedObject? in
+            let box = detection.boundingBox
+            guard box.width > 0, box.height > 0 else { return nil }
+            return DetectedObject(
                 label: configuration.classLabels[detection.classIndex],
                 confidence: detection.confidence,
-                boundingBox: detection.boundingBox
+                boundingBox: box
             )
         }
         return (objects, false)
     }
 
+    private static func multiArrayOutput(from request: VNCoreMLRequest) -> MLMultiArray? {
+        guard let results = request.results else { return nil }
+        for result in results {
+            guard let observation = result as? VNCoreMLFeatureValueObservation else { continue }
+            if let multiArray = observation.featureValue.multiArrayValue {
+                return multiArray
+            }
+        }
+        return nil
+    }
+
     private func loadVisionModel() throws -> VNCoreMLModel? {
         let name = configuration.modelResourceName
-        guard let url = Bundle.main.url(forResource: name, withExtension: "mlmodelc")
-            ?? Bundle.main.url(forResource: name, withExtension: "mlpackage")
-        else {
+        guard let url = YOLOPostProcessingDefaults.bundledModelURL(named: name) else {
             return nil
         }
 
@@ -166,8 +185,11 @@ private enum YOLORawOutputParser {
     static func parse(
         multiArray: MLMultiArray,
         classCount: Int,
+        modelInputSize: Int,
         minConfidence: Float = YOLOPostProcessingDefaults.inferConfidenceFloor
     ) -> [RawDetection] {
+        let inputScale = CGFloat(modelInputSize)
+        guard inputScale > 0 else { return [] }
         let shape = multiArray.shape.map { $0.intValue }
         guard shape.count == 3, shape[0] == 1 else { return [] }
 
@@ -212,9 +234,17 @@ private enum YOLORawOutputParser {
 
             guard bestScore >= minConfidence else { continue }
 
-            let x = CGFloat(cx - w / 2)
-            let y = CGFloat(cy - h / 2)
-            let box = CGRect(x: x, y: y, width: CGFloat(w), height: CGFloat(h))
+            // Ultralytics Core ML export uses 640×640 pixel xywh; normalize to 0…1 for UI mapping.
+            let x = (CGFloat(cx) - CGFloat(w) / 2) / inputScale
+            let y = (CGFloat(cy) - CGFloat(h) / 2) / inputScale
+            let box = clampNormalizedRect(
+                CGRect(
+                    x: x,
+                    y: y,
+                    width: CGFloat(w) / inputScale,
+                    height: CGFloat(h) / inputScale
+                )
+            )
             results.append(RawDetection(classIndex: bestClass, confidence: bestScore, boundingBox: box))
         }
         return results
@@ -286,6 +316,15 @@ private func sameClassNMSLargerWins(
 
 private func boundingBoxArea(_ rect: CGRect) -> Float {
     Float(max(0, rect.width) * max(0, rect.height))
+}
+
+private func clampNormalizedRect(_ rect: CGRect) -> CGRect {
+    var x = min(max(rect.origin.x, 0), 1)
+    var y = min(max(rect.origin.y, 0), 1)
+    var w = min(max(rect.width, 0), 1 - x)
+    var h = min(max(rect.height, 0), 1 - y)
+    if w <= 0 || h <= 0 { return .zero }
+    return CGRect(x: x, y: y, width: w, height: h)
 }
 
 private func intersectionOverUnion(_ a: CGRect, _ b: CGRect) -> Float {

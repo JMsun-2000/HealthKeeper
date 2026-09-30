@@ -163,7 +163,7 @@ def cmd_prototype(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    from ios_model_map import IMG_SIZE, TASKS
+    from ios_model_map import IMG_SIZE, MIN_CONF, TASKS
 
     parser = argparse.ArgumentParser(description="HealthKeeper YOLO training")
     sub = parser.add_subparsers(dest="command", required=False)
@@ -228,7 +228,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_viz.add_argument("--weights", type=Path, default=None)
     p_viz.add_argument("--run-name", default=None, help="e.g. teeth_smoke_test")
     p_viz.add_argument("--max-boxes", type=int, default=5, help="Top-K predictions per image (by conf)")
-    p_viz.add_argument("--min-conf", type=float, default=0.0, help="Extra min score before top-K (default 0)")
+    p_viz.add_argument(
+        "--min-conf",
+        type=float,
+        default=MIN_CONF,
+        help=f"Min score before NMS and top-K (default {MIN_CONF}, matches iOS)",
+    )
     p_viz.add_argument(
         "--infer-conf",
         "--conf",

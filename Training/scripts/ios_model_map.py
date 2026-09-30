@@ -13,7 +13,7 @@ IMG_SIZE = 640
 
 # Post-processing parity: HealthKeeper/Services/YOLODetector.swift (YOLOPostProcessingDefaults)
 INFER_CONF = 0.001  # YOLO predict conf / minimum raw anchor score
-MIN_CONF = 0.0  # floor before same-class NMS and top-K
+MIN_CONF = 0.3  # floor before same-class NMS and top-K
 SAME_CLASS_NMS_IOU = 0.7  # same-class overlap: keep larger box
 MAX_DETECTIONS = 5  # top-K by confidence after NMS
 

@@ -252,7 +252,7 @@ def run_interactive(
     spec = TASKS[task_key]
     model = YOLO(str(weights))
     mode = initial_mode
-    index = 0
+    index = 11
 
     cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
     print(
