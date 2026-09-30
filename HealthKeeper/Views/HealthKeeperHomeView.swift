@@ -8,48 +8,72 @@ import SwiftUI
 struct HealthKeeperHomeView: View {
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    ForEach(ScanKind.allCases) { kind in
-                        NavigationLink(value: kind) {
-                            Label {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(kind.title)
-                                        .font(.headline)
-                                    Text(kind.subtitle)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                }
-                            } icon: {
-                                Image(systemName: kind.systemImage)
-                                    .foregroundStyle(.tint)
-                            }
-                        }
-                    }
-                }
+            VStack(alignment: .leading, spacing: 12) {
+                Text("健康小管家")
+                    .font(.largeTitle.weight(.bold))
+                    .padding(.horizontal, 20)
+                    .padding(.top, 4)
 
-                Section {
+                scanLinksCard
+                    .padding(.horizontal, 20)
+
+                Text("卫生小贴士")
+                    .font(.largeTitle.weight(.bold))
+                    .padding(.horizontal, 20)
+
+                ScrollView {
                     HygieneTipsGallery()
-                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                } header: {
-                    Text("卫生小贴士")
-                        .font(.largeTitle.weight(.bold))
-                        .foregroundStyle(.primary)
-                        .textCase(nil)
-                        .padding(.top, 8)
-                        .padding(.bottom, 4)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
             }
-            .listStyle(.insetGrouped)
-            .contentMargins(.top, 14, for: .scrollContent)
-            .navigationTitle("健康小管家")
-            .navigationBarTitleDisplayMode(.large)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(Color(.systemGroupedBackground))
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: ScanKind.self) { kind in
                 ScanView(kind: kind)
             }
         }
+    }
+
+    private var scanLinksCard: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(ScanKind.allCases.enumerated()), id: \.element.id) { index, kind in
+                NavigationLink(value: kind) {
+                    HStack(spacing: 12) {
+                        Image(systemName: kind.systemImage)
+                            .font(.title3)
+                            .foregroundStyle(.tint)
+                            .frame(width: 28)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(kind.title)
+                                .font(.headline)
+                                .foregroundStyle(.primary)
+                            Text(kind.subtitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if index < ScanKind.allCases.count - 1 {
+                    Divider()
+                        .padding(.leading, 56)
+                }
+            }
+        }
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 

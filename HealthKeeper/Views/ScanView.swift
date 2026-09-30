@@ -148,6 +148,7 @@ struct ScanView: View {
         }
         .navigationTitle(kind.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .fullScreenCover(isPresented: $viewModel.showCamera) {
             CameraImagePicker(
                 useFrontCamera: true,

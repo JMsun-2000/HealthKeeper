@@ -3,21 +3,8 @@
 //  HealthKeeper
 //
 
+import ImageIO
 import SwiftUI
-
-private struct HygieneTipPhoto: Identifiable {
-    let id = UUID()
-    /// Name in Assets.xcassets; add images named `hygiene_tip_1`, etc. when ready.
-    let assetName: String
-    let systemFallback: String
-}
-
-private let hygieneTipPhotos: [HygieneTipPhoto] = [
-    HygieneTipPhoto(assetName: "hygiene_tip_1", systemFallback: "toothbrush"),
-    HygieneTipPhoto(assetName: "hygiene_tip_2", systemFallback: "drop.fill"),
-    HygieneTipPhoto(assetName: "hygiene_tip_3", systemFallback: "leaf.fill"),
-    HygieneTipPhoto(assetName: "hygiene_tip_4", systemFallback: "heart.fill"),
-]
 
 struct HygieneTipsGallery: View {
     private let columns = [
@@ -25,30 +12,50 @@ struct HygieneTipsGallery: View {
         GridItem(.flexible(), spacing: 12),
     ]
 
+    private var imageURLs: [URL] {
+        DemoHygieneTipsCatalog.imageURLsInDisplayOrder()
+    }
+
     var body: some View {
-        LazyVGrid(columns: columns, spacing: 12) {
-            ForEach(hygieneTipPhotos) { photo in
-                HygieneTipThumbnail(photo: photo)
+        Group {
+            if imageURLs.isEmpty {
+                ContentUnavailableView(
+                    "暂无图片",
+                    systemImage: "photo.on.rectangle.angled",
+                    description: Text("请将演示图片放在 DemoHygieneTips 文件夹。")
+                )
+                .frame(minHeight: 160)
+            } else {
+                LazyVGrid(columns: columns, spacing: 12) {
+                    ForEach(imageURLs, id: \.path) { url in
+                        HygieneTipThumbnail(fileURL: url)
+                    }
+                }
             }
         }
     }
 }
 
-private struct HygieneTipThumbnail: View {
-    let photo: HygieneTipPhoto
+struct HygieneTipThumbnail: View {
+    let fileURL: URL
 
     var body: some View {
         Group {
-            if UIImage(named: photo.assetName) != nil {
-                Image(photo.assetName)
+            if let uiImage = BundleImageLoader.uiImage(at: fileURL) {
+                Image(uiImage: uiImage)
                     .resizable()
                     .scaledToFill()
             } else {
                 ZStack {
                     Color(.tertiarySystemFill)
-                    Image(systemName: photo.systemFallback)
-                        .font(.title)
-                        .foregroundStyle(.secondary)
+                    VStack(spacing: 4) {
+                        Image(systemName: "photo")
+                            .font(.title)
+                        Text(fileURL.lastPathComponent)
+                            .font(.caption2)
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(.secondary)
                 }
             }
         }
@@ -61,6 +68,24 @@ private struct HygieneTipThumbnail: View {
     }
 }
 
+enum BundleImageLoader {
+    static func uiImage(at url: URL) -> UIImage? {
+        if let image = UIImage(contentsOfFile: url.path) {
+            return image
+        }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else {
+            return nil
+        }
+        return UIImage(cgImage: cgImage)
+    }
+}
+
 #Preview {
-    HygieneTipsGallery()
+    ScrollView {
+        HygieneTipsGallery()
+            .padding()
+    }
+    .frame(height: 320)
 }
