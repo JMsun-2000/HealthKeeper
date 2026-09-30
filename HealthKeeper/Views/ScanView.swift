@@ -18,8 +18,8 @@ final class ScanViewModel {
     var usedDemoData = false
     var showTuningPopover = false
 
-    var minConfidence: Float = YOLOPostProcessingDefaults.minConfidence
-    var maxDetections: Int = YOLOPostProcessingDefaults.maxDetections
+    var minConfidence: Float
+    var maxDetections: Int
 
     private(set) var parsedCandidates: [ParsedDetectionCandidate] = []
 
@@ -39,6 +39,8 @@ final class ScanViewModel {
 
     init(kind: ScanKind) {
         self.kind = kind
+        minConfidence = DetectionTuningPreferences.storedMinConfidence()
+        maxDetections = DetectionTuningPreferences.storedMaxDetections()
     }
 
     func reset() {
@@ -48,11 +50,13 @@ final class ScanViewModel {
         usedDemoData = false
         parsedCandidates = []
         showTuningPopover = false
-        minConfidence = YOLOPostProcessingDefaults.minConfidence
-        maxDetections = YOLOPostProcessingDefaults.maxDetections
     }
 
     func applyTuning() {
+        DetectionTuningPreferences.save(
+            minConfidence: minConfidence,
+            maxDetections: maxDetections
+        )
         guard !parsedCandidates.isEmpty else { return }
         detections = YOLOPostProcessor.makeObjects(
             from: parsedCandidates,

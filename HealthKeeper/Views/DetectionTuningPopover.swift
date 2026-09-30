@@ -25,7 +25,7 @@ struct DetectionTuningPopover: View {
                 .font(.subheadline)
                 IOSSlider(
                     value: $viewModel.minConfidence,
-                    range: 0.01...1.0
+                    range: DetectionTuningPreferences.minConfidenceRange
                 ) {
                     viewModel.applyTuning()
                 }
@@ -45,7 +45,9 @@ struct DetectionTuningPopover: View {
                         get: { Float(viewModel.maxDetections) },
                         set: { viewModel.maxDetections = Int($0.rounded()) }
                     ),
-                    range: 1...7,
+                    range: Float(DetectionTuningPreferences.maxDetectionsRange.lowerBound)...Float(
+                        DetectionTuningPreferences.maxDetectionsRange.upperBound
+                    ),
                     step: 1
                 ) {
                     viewModel.applyTuning()
