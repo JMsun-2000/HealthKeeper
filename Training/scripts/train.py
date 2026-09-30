@@ -41,6 +41,96 @@ def resolve_device(requested: str) -> str:
     return "cpu"
 
 
+def resolve_checkpoint(
+    *,
+    resume: bool,
+    resume_from: Path | None,
+    project: str,
+    run_name: str,
+    base_model: str,
+) -> tuple[str, bool]:
+    if resume_from is not None:
+        if not resume_from.is_file():
+            raise FileNotFoundError(resume_from)
+        return str(resume_from.resolve()), True
+    if resume:
+        last = Path(project) / run_name / "weights" / "last.pt"
+        if not last.is_file():
+            raise FileNotFoundError(
+                f"No checkpoint to resume: {last}\n"
+                "Train once without --resume, or pass --resume-from path/to/last.pt"
+            )
+        return str(last.resolve()), True
+    return base_model, False
+
+
+def run_training(
+    task: str,
+    *,
+    model: str = "yolov8n.pt",
+    epochs: int = 80,
+    batch: int = 16,
+    imgsz: int = IMG_SIZE,
+    device: str = "auto",
+    project: str | None = None,
+    name: str | None = None,
+    no_plots: bool = False,
+    resume: bool = False,
+    resume_from: Path | None = None,
+    seed: int = 0,
+) -> int:
+    spec = TASKS[task]
+    if not spec.data_yaml.is_file():
+        print(f"Missing {spec.data_yaml}", file=sys.stderr)
+        return 1
+
+    project_dir = project or str(TRAINING_ROOT / "runs" / "detect")
+    run_name = name or f"{task}_prototype"
+    device_resolved = resolve_device(device)
+
+    try:
+        model_path, do_resume = resolve_checkpoint(
+            resume=resume,
+            resume_from=resume_from,
+            project=project_dir,
+            run_name=run_name,
+            base_model=model,
+        )
+    except FileNotFoundError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+    data = ultralytics_data_yaml(spec.data_yaml)
+
+    print(f"Task: {task}")
+    print(f"Classes: {spec.class_labels}")
+    print(f"iOS bundle target: {spec.ios_bundle_name}.mlpackage")
+    print(f"Device: {device_resolved}")
+    print(f"Data: {spec.data_yaml} (path → {spec.data_yaml.parent.resolve()})")
+    print(f"Model: {model_path}" + (" (resume)" if do_resume else ""))
+    print(f"Run: {project_dir}/{run_name} — saves best.pt + last.pt each epoch")
+    print(f"Shuffle: each training epoch shuffles batches (seed={seed}); files on disk stay sorted")
+
+    yolo = YOLO(model_path)
+    yolo.train(
+        data=data,
+        epochs=epochs,
+        imgsz=imgsz,
+        batch=batch,
+        device=device_resolved,
+        project=project_dir,
+        name=run_name,
+        exist_ok=True,
+        patience=20,
+        save=True,
+        plots=not no_plots,
+        resume=do_resume,
+        seed=seed,
+    )
+    print(f"\nBest weights: {Path(project_dir) / run_name / 'weights' / 'best.pt'}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Train HealthKeeper YOLO models")
     parser.add_argument("task", choices=sorted(TASKS.keys()))
@@ -56,38 +146,34 @@ def main() -> int:
         action="store_true",
         help="Skip chart PNGs (avoids matplotlib font download; weights unchanged)",
     )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Continue from runs/detect/<name>/weights/last.pt (same --name as before)",
+    )
+    parser.add_argument(
+        "--resume-from",
+        type=Path,
+        default=None,
+        help="Explicit checkpoint .pt (overrides --resume path lookup)",
+    )
+    parser.add_argument("--seed", type=int, default=0, help="Random seed for training shuffle/aug")
     args = parser.parse_args()
 
-    spec = TASKS[args.task]
-    if not spec.data_yaml.is_file():
-        print(f"Missing {spec.data_yaml}", file=sys.stderr)
-        return 1
-
-    device = resolve_device(args.device)
-    run_name = args.name or f"{args.task}_prototype"
-
-    print(f"Task: {args.task}")
-    print(f"Classes: {spec.class_labels}")
-    print(f"iOS bundle target: {spec.ios_bundle_name}.mlpackage")
-    print(f"Device: {device}")
-    data = ultralytics_data_yaml(spec.data_yaml)
-    print(f"Data: {spec.data_yaml} (path → {spec.data_yaml.parent.resolve()})")
-
-    model = YOLO(args.model)
-    model.train(
-        data=data,
+    return run_training(
+        args.task,
+        model=args.model,
         epochs=args.epochs,
-        imgsz=args.imgsz,
         batch=args.batch,
-        device=device,
+        imgsz=args.imgsz,
+        device=args.device,
         project=args.project,
-        name=run_name,
-        exist_ok=True,
-        patience=20,
-        save=True,
-        plots=not args.no_plots,
+        name=args.name,
+        no_plots=args.no_plots,
+        resume=args.resume,
+        resume_from=args.resume_from,
+        seed=args.seed,
     )
-    return 0
 
 
 if __name__ == "__main__":

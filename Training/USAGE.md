@@ -58,7 +58,21 @@ CSV columns: `image,class_id,x,y,width,height`
 
 ---
 
-## 4. Validate (before train)
+## 4. Split val (2 images per class tag)
+
+Moves files from `train/` → `val/` (does **not** re-sort train filenames). Picks in **sorted name order** per class (deterministic).
+
+```bash
+python main.py split-val teeth --dry-run    # preview
+python main.py split-val teeth --per-class 2
+python main.py validate teeth
+```
+
+One image with multiple classes counts toward each class; each file moves **once**.
+
+---
+
+## 5. Validate (before train)
 
 | What | Command |
 |------|---------|
@@ -69,7 +83,7 @@ Fixes missing image/label pairs and wrong class ids.
 
 ---
 
-## 5. Training
+## 6. Training
 
 | What | Command |
 |------|---------|
@@ -78,7 +92,17 @@ Fixes missing image/label pairs and wrong class ids.
 | OOM on MPS | `--batch 2` or `--device cpu` |
 | Skip plot/font download | `--no-plots` |
 
-**Output weights:** `runs/detect/<name>/weights/best.pt`  
+**Output weights:** `runs/detect/<name>/weights/best.pt` and `last.pt` (every epoch)  
+Training **shuffles batches each epoch** in memory (`--seed 0`); files on disk stay in folder order.
+
+**Resume** (same run name as before):
+
+```bash
+python main.py train teeth --name teeth_prototype --resume --epochs 80 --batch 16 --no-plots
+# or explicit checkpoint:
+python main.py train teeth --resume-from runs/detect/teeth_prototype/weights/last.pt --name teeth_prototype --epochs 80
+```
+
 Training plots (if enabled): `runs/detect/<name>/` (curves, `val_batch0_*.jpg`, …)
 
 Direct script (same as train above):
@@ -89,13 +113,17 @@ python scripts/train.py teeth --device auto --epochs 10 --batch 4 --name teeth_s
 
 ---
 
-## 6. “Testing” / inspect val (no extra JPGs)
+## 7. “Testing” / inspect val (no extra JPGs)
 
 | What | Command |
 |------|---------|
 | **Preview val** with boxes in a window | `python main.py visualize-val teeth --run-name teeth_smoke_test` |
 | Start on ground truth | `python main.py visualize-val teeth --gt-only --run-name teeth_smoke_test` |
-| Lower/higher detections | `--conf 0.25` |
+| Max boxes per image (top conf) | `--max-boxes 5` (default) |
+| Merge same-class overlaps | default `--nms-iou 0.7` keeps **larger** box |
+| **iOS parity** | Defaults live in `Training/scripts/ios_model_map.py` → `YOLOPostProcessingDefaults` in `YOLODetector.swift` (`INFER_CONF=0.001`, `MIN_CONF=0`, `MAX_DETECTIONS=5`, `SAME_CLASS_NMS_IOU=0.7`) |
+| Ignore very weak hits (optional) | `--min-conf 0.01` — default **0** (only top-K limits count) |
+| Low-level YOLO threshold | `--conf 0.001` or `--infer-conf` (same; use with `--max-boxes`) |
 
 **In the window:** **d** = predictions · **g** = labels · **b** = both · **n** / **p** · **q** = quit  
 
@@ -103,7 +131,7 @@ Optional save to disk: `--save-dir runs/detect/my_export`
 
 ---
 
-## 7. Predict (any image folder — ad hoc)
+## 8. Predict (any image folder — ad hoc)
 
 Uses trained `best.pt`; good for trying photos not in `val/`.
 
@@ -127,7 +155,7 @@ YOLO("runs/detect/teeth_smoke_test/weights/best.pt").predict(
 
 ---
 
-## 8. Export to iOS (Core ML)
+## 9. Export to iOS (Core ML)
 
 | What | Command |
 |------|---------|
@@ -140,7 +168,7 @@ Installed: `HealthKeeper/TeethYOLO.mlpackage` → rebuild app on device.
 
 ---
 
-## 9. Full pipeline (one shot)
+## 10. Full pipeline (one shot)
 
 ```bash
 python main.py prototype teeth --epochs 50 --batch 8
@@ -150,7 +178,7 @@ Runs: **validate → train → export** (uses default run name `teeth_prototype`
 
 ---
 
-## 10. IDE quick run (`main.py` with no args)
+## 11. IDE quick run (`main.py` with no args)
 
 Edit at top of **`main.py`**: `IDE_COMMAND`, `IDE_TASK`, `IDE_EPOCHS`, … then press **Run ▶**.  
 Or use **Run and Debug** → `.vscode/launch.json`.
@@ -164,6 +192,7 @@ Or use **Run and Debug** → `.vscode/launch.json`.
 | `main.py` | All subcommands above |
 | `scripts/label_gui.py` | OpenCV labeling UI |
 | `scripts/pixel_to_yolo.py` | Pixel CSV/box → YOLO txt |
+| `scripts/split_val_by_class.py` | Move N images per class to val |
 | `scripts/validate_dataset.py` | Dataset checks |
 | `scripts/train.py` | YOLO training |
 | `scripts/visualize_val.py` | Val preview window |

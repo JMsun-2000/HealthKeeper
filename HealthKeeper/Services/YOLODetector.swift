@@ -2,7 +2,8 @@
 //  YOLODetector.swift
 //  HealthKeeper
 //
-//  Expects Ultralytics-style YOLOv8 Core ML exports (640×640 input, NMS in app).
+//  Expects Ultralytics-style YOLOv8 Core ML exports (640×640 input, post-NMS in app).
+//  Same-class overlap merge matches Training/scripts/visualize_val.py (IoU 0.7, larger box wins).
 //  Add TeethYOLO.mlpackage and FaceYOLO.mlpackage to the HealthKeeper target.
 //
 
@@ -29,12 +30,36 @@ enum YOLODetectorError: LocalizedError {
     }
 }
 
+/// Keeps in sync with Training/scripts/ios_model_map.py (INFER_CONF, MIN_CONF, …).
+enum YOLOPostProcessingDefaults {
+    static let inferConfidenceFloor: Float = 0.001
+    static let minConfidence: Float = 0
+    static let sameClassNmsIoU: Float = 0.7
+    static let maxDetections: Int = 5
+
+    static func configuration(
+        modelResourceName: String,
+        classLabels: [String]
+    ) -> YOLODetectorConfiguration {
+        YOLODetectorConfiguration(
+            modelResourceName: modelResourceName,
+            classLabels: classLabels
+        )
+    }
+}
+
 struct YOLODetectorConfiguration: Sendable {
     var modelResourceName: String
     var classLabels: [String]
     var inputSize: Int = 640
-    var confidenceThreshold: Float = 0.35
-    var iouThreshold: Float = 0.45
+    /// Minimum anchor score when parsing raw YOLO output (`INFER_CONF` in Training).
+    var inferConfidenceFloor: Float = YOLOPostProcessingDefaults.inferConfidenceFloor
+    /// Minimum score before NMS (`MIN_CONF` in Training).
+    var confidenceThreshold: Float = YOLOPostProcessingDefaults.minConfidence
+    /// Same-class IoU merge: drop smaller boxes when overlap ≥ this value. `nil` disables.
+    var sameClassNmsIoU: Float? = YOLOPostProcessingDefaults.sameClassNmsIoU
+    /// Top-K by confidence after NMS (`MAX_DETECTIONS` in Training). `0` = no limit.
+    var maxDetections: Int = YOLOPostProcessingDefaults.maxDetections
     /// When true, returns sample boxes if the Core ML model is missing (UI development).
     var allowDemoFallback: Bool = true
 }
@@ -80,13 +105,10 @@ actor YOLODetector {
 
         let raw = YOLORawOutputParser.parse(
             multiArray: multiArray,
-            classCount: configuration.classLabels.count
+            classCount: configuration.classLabels.count,
+            minConfidence: configuration.inferConfidenceFloor
         )
-        let filtered = nonMaximumSuppression(
-            raw,
-            confidenceThreshold: configuration.confidenceThreshold,
-            iouThreshold: configuration.iouThreshold
-        )
+        let filtered = postProcessDetections(raw)
 
         let objects = filtered.map { detection in
             DetectedObject(
@@ -141,7 +163,11 @@ private struct RawDetection {
 }
 
 private enum YOLORawOutputParser {
-    static func parse(multiArray: MLMultiArray, classCount: Int) -> [RawDetection] {
+    static func parse(
+        multiArray: MLMultiArray,
+        classCount: Int,
+        minConfidence: Float = YOLOPostProcessingDefaults.inferConfidenceFloor
+    ) -> [RawDetection] {
         let shape = multiArray.shape.map { $0.intValue }
         guard shape.count == 3, shape[0] == 1 else { return [] }
 
@@ -184,7 +210,7 @@ private enum YOLORawOutputParser {
                 }
             }
 
-            guard bestScore > 0.01 else { continue }
+            guard bestScore >= minConfidence else { continue }
 
             let x = CGFloat(cx - w / 2)
             let y = CGFloat(cy - h / 2)
@@ -212,30 +238,54 @@ private enum YOLORawOutputParser {
     }
 }
 
-private func nonMaximumSuppression(
+private extension YOLODetector {
+    func postProcessDetections(_ detections: [RawDetection]) -> [RawDetection] {
+        var candidates = detections.filter { $0.confidence >= configuration.confidenceThreshold }
+
+        if let iouThreshold = configuration.sameClassNmsIoU, iouThreshold > 0 {
+            candidates = sameClassNMSLargerWins(candidates, iouThreshold: iouThreshold)
+        }
+
+        candidates.sort { $0.confidence > $1.confidence }
+
+        if configuration.maxDetections > 0, candidates.count > configuration.maxDetections {
+            candidates = Array(candidates.prefix(configuration.maxDetections))
+        }
+        return candidates
+    }
+}
+
+/// Per-class: sort by area descending; keep a box unless it overlaps an already kept box (IoU ≥ threshold).
+private func sameClassNMSLargerWins(
     _ detections: [RawDetection],
-    confidenceThreshold: Float,
     iouThreshold: Float
 ) -> [RawDetection] {
-    let candidates = detections
-        .filter { $0.confidence >= confidenceThreshold }
-        .sorted { $0.confidence > $1.confidence }
+    var byClass: [Int: [RawDetection]] = [:]
+    for detection in detections {
+        byClass[detection.classIndex, default: []].append(detection)
+    }
 
-    var selected: [RawDetection] = []
-    var suppressed = Set<Int>()
+    var kept: [RawDetection] = []
+    kept.reserveCapacity(detections.count)
 
-    for (index, detection) in candidates.enumerated() {
-        if suppressed.contains(index) { continue }
-        selected.append(detection)
-        for otherIndex in (index + 1)..<candidates.count {
-            if suppressed.contains(otherIndex) { continue }
-            let iou = intersectionOverUnion(detection.boundingBox, candidates[otherIndex].boundingBox)
-            if iou >= iouThreshold {
-                suppressed.insert(otherIndex)
+    for group in byClass.values {
+        let sortedByArea = group.sorted { boundingBoxArea($0.boundingBox) > boundingBoxArea($1.boundingBox) }
+        var classKept: [RawDetection] = []
+        for candidate in sortedByArea {
+            let overlapsKept = classKept.contains { keptBox in
+                intersectionOverUnion(candidate.boundingBox, keptBox.boundingBox) >= iouThreshold
+            }
+            if !overlapsKept {
+                classKept.append(candidate)
             }
         }
+        kept.append(contentsOf: classKept)
     }
-    return selected
+    return kept
+}
+
+private func boundingBoxArea(_ rect: CGRect) -> Float {
+    Float(max(0, rect.width) * max(0, rect.height))
 }
 
 private func intersectionOverUnion(_ a: CGRect, _ b: CGRect) -> Float {

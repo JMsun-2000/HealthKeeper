@@ -19,7 +19,7 @@ final class ScanViewModel {
 
     private var detector: YOLODetector {
         YOLODetector(
-            configuration: YOLODetectorConfiguration(
+            configuration: YOLOPostProcessingDefaults.configuration(
                 modelResourceName: kind.modelResourceName,
                 classLabels: kind.classLabels
             )

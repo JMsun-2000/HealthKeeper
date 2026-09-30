@@ -58,41 +58,28 @@ def cmd_validate(args: argparse.Namespace) -> int:
 
 
 def cmd_train(args: argparse.Namespace) -> int:
-    from train import resolve_device, ultralytics_data_yaml
-    from ultralytics import YOLO
+    from train import run_training
 
-    from ios_model_map import IMG_SIZE, TASKS
-
-    spec = TASKS[args.task]
-    if not spec.data_yaml.is_file():
-        print(f"Missing {spec.data_yaml}", file=sys.stderr)
-        return 1
-
-    device = resolve_device(args.device)
-    run_name = args.name or f"{args.task}_prototype"
-
-    print(f"Task: {args.task}")
-    print(f"Classes: {spec.class_labels}")
-    print(f"iOS bundle target: {spec.ios_bundle_name}.mlpackage")
-    print(f"Device: {device}")
-    data = ultralytics_data_yaml(spec.data_yaml)
-    print(f"Data: {spec.data_yaml} (path → {spec.data_yaml.parent.resolve()})")
-
-    model = YOLO(args.model)
-    model.train(
-        data=data,
+    return run_training(
+        args.task,
+        model=args.model,
         epochs=args.epochs,
-        imgsz=args.imgsz,
         batch=args.batch,
-        device=device,
+        imgsz=args.imgsz,
+        device=args.device,
         project=args.project,
-        name=run_name,
-        exist_ok=True,
-        patience=20,
-        save=True,
-        plots=not args.no_plots,
+        name=args.name,
+        no_plots=args.no_plots,
+        resume=args.resume,
+        resume_from=args.resume_from,
+        seed=args.seed,
     )
-    return 0
+
+
+def cmd_split_val(args: argparse.Namespace) -> int:
+    from split_val_by_class import split_val
+
+    return split_val(args.task, per_class=args.per_class, dry_run=args.dry_run)
 
 
 def cmd_export(args: argparse.Namespace) -> int:
@@ -121,12 +108,19 @@ def cmd_visualize_val(args: argparse.Namespace) -> int:
             args.save_dir.resolve(),
             gt_only=args.gt_only,
             pred_only=getattr(args, "pred_only", False),
+            max_boxes=args.max_boxes,
+            min_conf=args.min_conf,
+            infer_conf=args.infer_conf,
+            nms_iou=None if args.no_nms else args.nms_iou,
         )
     initial = OverlayMode.GT if args.gt_only else OverlayMode.PRED
     return run_interactive(
         args.task,
         weights,
-        conf=getattr(args, "conf", 0.25),
+        max_boxes=args.max_boxes,
+        min_conf=args.min_conf,
+        infer_conf=args.infer_conf,
+        nms_iou=None if args.no_nms else args.nms_iou,
         initial_mode=initial,
     )
 
@@ -157,6 +151,10 @@ def cmd_prototype(args: argparse.Namespace) -> int:
             device=args.device,
             project=str(ROOT / "runs" / "detect"),
             name=None,
+            no_plots=False,
+            resume=False,
+            resume_from=None,
+            seed=0,
         )
     )
     if code != 0:
@@ -200,7 +198,23 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip training chart PNGs (no Arial/font download)",
     )
+    p_train.add_argument(
+        "--resume",
+        action="store_true",
+        help="Continue from runs/detect/<name>/weights/last.pt",
+    )
+    p_train.add_argument("--resume-from", type=Path, default=None)
+    p_train.add_argument("--seed", type=int, default=0)
     p_train.set_defaults(func=cmd_train)
+
+    p_split = sub.add_parser(
+        "split-val",
+        help="Move N train images per class into val (keeps train file order on disk)",
+    )
+    p_split.add_argument("task", choices=sorted(TASKS.keys()))
+    p_split.add_argument("--per-class", type=int, default=2)
+    p_split.add_argument("--dry-run", action="store_true")
+    p_split.set_defaults(func=cmd_split_val)
 
     p_exp = sub.add_parser("export", help="Export Core ML and copy into iOS app")
     p_exp.add_argument("task", choices=sorted(TASKS.keys()))
@@ -213,7 +227,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_viz.add_argument("task", choices=sorted(TASKS.keys()))
     p_viz.add_argument("--weights", type=Path, default=None)
     p_viz.add_argument("--run-name", default=None, help="e.g. teeth_smoke_test")
-    p_viz.add_argument("--conf", type=float, default=0.25)
+    p_viz.add_argument("--max-boxes", type=int, default=5, help="Top-K predictions per image (by conf)")
+    p_viz.add_argument("--min-conf", type=float, default=0.0, help="Extra min score before top-K (default 0)")
+    p_viz.add_argument(
+        "--infer-conf",
+        "--conf",
+        type=float,
+        default=0.001,
+        dest="infer_conf",
+        help="Internal YOLO conf (keep low; display limited by --max-boxes)",
+    )
+    p_viz.add_argument(
+        "--nms-iou",
+        type=float,
+        default=0.7,
+        help="Same-class overlap: drop smaller box if IoU >= this (default 0.7)",
+    )
+    p_viz.add_argument("--no-nms", action="store_true", help="Show all overlapping same-class boxes")
     p_viz.add_argument("--gt-only", action="store_true", help="Start showing labels only (g/d/b to switch)")
     p_viz.add_argument("--save-dir", type=Path, default=None, help="Optional export JPGs to this folder")
     p_viz.add_argument("--pred-only", action="store_true", help="With --save-dir only")
