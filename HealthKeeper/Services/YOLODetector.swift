@@ -33,7 +33,7 @@ enum YOLODetectorError: LocalizedError {
 /// Keeps in sync with Training/scripts/ios_model_map.py (INFER_CONF, MIN_CONF, …).
 enum YOLOPostProcessingDefaults {
     static let inferConfidenceFloor: Float = 0.001
-    static let minConfidence: Float = 0.3
+    static let minConfidence: Float = 0.01
     static let sameClassNmsIoU: Float = 0.7
     static let maxDetections: Int = 5
 

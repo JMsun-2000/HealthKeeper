@@ -121,8 +121,8 @@ python scripts/train.py teeth --device auto --epochs 10 --batch 4 --name teeth_s
 | Start on ground truth | `python main.py visualize-val teeth --gt-only --run-name teeth_smoke_test` |
 | Max boxes per image (top conf) | `--max-boxes 5` (default) |
 | Merge same-class overlaps | default `--nms-iou 0.7` keeps **larger** box |
-| **iOS parity** | Defaults in `ios_model_map.py` → `YOLOPostProcessingDefaults` (`INFER_CONF=0.001`, `MIN_CONF=0.3`, `MAX_DETECTIONS=5`, `SAME_CLASS_NMS_IOU=0.7`) |
-| Ignore weak hits | default `--min-conf 0.3` (matches iOS) |
+| **iOS parity** | Defaults in `ios_model_map.py` → `YOLOPostProcessingDefaults` (`INFER_CONF=0.001`, `MIN_CONF=0.01`, `MAX_DETECTIONS=5`, `SAME_CLASS_NMS_IOU=0.7`) |
+| Ignore weak hits | default `--min-conf 0.01` (matches iOS) |
 | Low-level YOLO threshold | `--conf 0.001` or `--infer-conf` (same; use with `--max-boxes`) |
 
 **In the window:** **d** = predictions · **g** = labels · **b** = both · **n** / **p** · **q** = quit  
