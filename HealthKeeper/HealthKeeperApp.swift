@@ -9,6 +9,10 @@ import SwiftUI
 
 @main
 struct HealthKeeperApp: App {
+    init() {
+        AppLocale.applySimplifiedChinese()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()

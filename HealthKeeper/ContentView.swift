@@ -9,27 +9,16 @@ import SwiftUI
 
 struct ContentView: View {
     var body: some View {
-        NavigationStack {
-            List(ScanKind.allCases) { kind in
-                NavigationLink(value: kind) {
-                    Label {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(kind.title)
-                                .font(.headline)
-                            Text(kind.subtitle)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: kind.systemImage)
-                            .foregroundStyle(.tint)
-                    }
+        TabView {
+            HealthKeeperHomeView()
+                .tabItem {
+                    Label("健康小管家", systemImage: "heart.text.square")
                 }
-            }
-            .navigationTitle("健康小管家")
-            .navigationDestination(for: ScanKind.self) { kind in
-                ScanView(kind: kind)
-            }
+
+            HistoryHealthDataView()
+                .tabItem {
+                    Label("历史健康数据", systemImage: "clock.arrow.circlepath")
+                }
         }
     }
 }
