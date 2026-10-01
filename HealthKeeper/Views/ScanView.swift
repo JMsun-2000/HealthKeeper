@@ -86,6 +86,12 @@ final class ScanViewModel {
             parsedCandidates = result.parsedCandidates
             detections = result.objects
             usedDemoData = result.usedDemoData
+            HealthDetectionHistoryStore.shared.addRecord(
+                kind: kind,
+                image: image,
+                detections: result.objects,
+                usedDemoData: result.usedDemoData
+            )
         } catch {
             errorMessage = error.localizedDescription
             detections = []

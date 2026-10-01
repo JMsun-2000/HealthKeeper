@@ -37,6 +37,6 @@ TASKS: dict[str, TaskSpec] = {
         key="face",
         data_yaml=TRAINING_ROOT / "face" / "data.yaml",
         ios_bundle_name="FaceYOLO",
-        class_labels=("眼睛", "鼻子", "嘴唇"),
+        class_labels=("眼底充血", "眼底清澈", "嘴唇发白", "嘴唇发紫", "嘴唇红润"),
     ),
 }

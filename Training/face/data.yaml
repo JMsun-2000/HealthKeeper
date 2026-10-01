@@ -6,8 +6,10 @@ path: .
 train: images/train
 val: images/val
 
-nc: 3
+nc: 5
 names:
-  0: 眼睛
-  1: 鼻子
-  2: 嘴唇
+  0: 眼底充血
+  1: 眼底清澈
+  2: 嘴唇发白
+  3: 嘴唇发紫
+  4: 嘴唇红润
