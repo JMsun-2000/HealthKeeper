@@ -65,6 +65,14 @@ final class HealthDetectionHistoryStore {
         loadRecords()
     }
 
+    func deleteRecord(id: UUID) {
+        guard let index = records.firstIndex(where: { $0.id == id }) else { return }
+        let removed = records[index]
+        deleteThumbnail(named: removed.thumbnailFileName)
+        records.remove(at: index)
+        persistRecords(records)
+    }
+
     private var historyDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent(folderName, isDirectory: true)

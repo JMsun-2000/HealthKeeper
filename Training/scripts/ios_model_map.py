@@ -39,4 +39,10 @@ TASKS: dict[str, TaskSpec] = {
         ios_bundle_name="FaceYOLO",
         class_labels=("眼底充血", "眼底清澈", "嘴唇发白", "嘴唇发紫", "嘴唇红润"),
     ),
+    "honglingjing": TaskSpec(
+        key="honglingjing",
+        data_yaml=TRAINING_ROOT / "honglingjing" / "data.yaml",
+        ios_bundle_name="HonglingjingYOLO",
+        class_labels=("佩戴红领巾", "未佩戴红领巾", "打闹行为"),
+    ),
 }

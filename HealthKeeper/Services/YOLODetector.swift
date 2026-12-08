@@ -37,23 +37,57 @@ enum YOLOPostProcessingDefaults {
     static let sameClassNmsIoU: Float = 0.7
     static let maxDetections: Int = 5
 
-    static func configuration(
-        modelResourceName: String,
-        classLabels: [String]
-    ) -> YOLODetectorConfiguration {
+    static func configuration(for kind: ScanKind) -> YOLODetectorConfiguration {
         var configuration = YOLODetectorConfiguration(
-            modelResourceName: modelResourceName,
-            classLabels: classLabels
+            modelResourceName: kind.modelResourceName,
+            classLabels: kind.classLabels
         )
-        if bundledModelURL(named: modelResourceName) != nil {
+        if bundledModelURL(named: kind.modelResourceName) != nil {
+            configuration.allowDemoFallback = false
+        } else if kind == .face {
+            // FaceYOLO is shipped with the app; never show placeholder demo boxes for face scans.
             configuration.allowDemoFallback = false
         }
         return configuration
     }
 
     static func bundledModelURL(named name: String) -> URL? {
-        Bundle.main.url(forResource: name, withExtension: "mlmodelc")
-            ?? Bundle.main.url(forResource: name, withExtension: "mlpackage")
+        if let compiled = Bundle.main.url(forResource: name, withExtension: "mlmodelc") {
+            return compiled
+        }
+        if let package = Bundle.main.url(forResource: name, withExtension: "mlpackage") {
+            return package
+        }
+        return findBundledModelURL(named: name, in: Bundle.main.resourceURL)
+    }
+
+    private static func findBundledModelURL(named name: String, in directory: URL?) -> URL? {
+        guard let directory,
+              let entries = try? FileManager.default.contentsOfDirectory(
+                  at: directory,
+                  includingPropertiesForKeys: [.isDirectoryKey],
+                  options: [.skipsHiddenFiles]
+              )
+        else {
+            return nil
+        }
+
+        for entry in entries {
+            let isDirectory = (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            if isDirectory {
+                if entry.lastPathComponent == "\(name).mlmodelc" || entry.lastPathComponent == "\(name).mlpackage" {
+                    return entry
+                }
+                if let nested = findBundledModelURL(named: name, in: entry) {
+                    return nested
+                }
+                continue
+            }
+            if entry.lastPathComponent == "\(name).mlmodelc" || entry.lastPathComponent == "\(name).mlpackage" {
+                return entry
+            }
+        }
+        return nil
     }
 }
 

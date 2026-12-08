@@ -42,8 +42,8 @@ enum ScanKind: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .teeth: "牙齿检测"
-        case .face: "面部健康度分析"
+        case .teeth: "牙齿健康检查"
+        case .face: "面部健康分析"
         }
     }
 

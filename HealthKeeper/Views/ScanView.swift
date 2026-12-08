@@ -28,10 +28,7 @@ final class ScanViewModel {
     }
 
     private var detector: YOLODetector {
-        var configuration = YOLOPostProcessingDefaults.configuration(
-            modelResourceName: kind.modelResourceName,
-            classLabels: kind.classLabels
-        )
+        var configuration = YOLOPostProcessingDefaults.configuration(for: kind)
         configuration.confidenceThreshold = minConfidence
         configuration.maxDetections = maxDetections
         return YOLODetector(configuration: configuration)
